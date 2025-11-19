@@ -1,58 +1,129 @@
 <script setup>
-    import { ref } from 'vue';
+    
+    import { ref, onMounted, onBeforeUnmount } from "vue";
+
     import { Notyf } from "notyf";
     import 'notyf/notyf.min.css';
 
-    const notyf = new Notyf
+    const notyf = new Notyf();
+
 
     const WEB3FORMS_ACCESS_KEY = "bbf071ce-1f16-468b-a678-4659bc714588"
 
     const subject = "New message from Portfolio Contact Form";
+
     const name = ref("");
     const email = ref("");
-    const message  = ref("");
+    const message = ref("");
+
     const isLoading = ref(false);
+
 
     const submitForm = async () => {
 
-        isLoading.value = true; 
+        if(!recaptchaToken.value) {
+            notyf.error('Please verify that you are not a robot.');
+            return;
+        }
+
+        isLoading.value = true;
+
         try {
 
             const response = await fetch("https://api.web3forms.com/submit", {
 
                 method: "POST",
-                headers: {"Content-Type": "application/json",
-                Accept: "application/json"
-            },
-            body: JSON.stringify({
-                acesss_key: WEB3FORMS_ACCESS_KEY,
-                subject: subject,
-                name: name.value,
-                email: email.value,
-                message: message.value
-            })
-         });
+                headers: {
+                    "Content-Type": "application/json",
+                    Accept: "application/json"
+                },
+                body: JSON.stringify({
+                    access_key: WEB3FORMS_ACCESS_KEY,
+                    subject: subject,
+                    name: name.value,
+                    email: email.value,
+                    message: message.value
+                })
+            });
 
             const result = await response.json();
 
-            if (result.success) {
+            if(result.success) {
                 console.log(result);
 
                 isLoading.value = false;
                 notyf.success("Message Sent!");
             }
+
         } catch (error) {
 
             console.log(error)
 
             isLoading.value = false;
             notyf.error("Failed to send message");
+
+        } finally {
+
+            resetRecaptcha();
+
+        }
+    } 
+
+
+    const SITE_KEY = '6LdHxREsAAAAAGCi0vSyYHZxWEctpyZZkTNgItLT'
+
+    const recaptchaContainer = ref(null);
+    const recaptchaWidgetId = ref(null);
+    const recaptchaToken = ref('');
+
+
+    function onRecaptchaSuccess(token) {
+        recaptchaToken.value = token
+    }
+
+    function onRecaptchaExpired() {
+        recaptchaToken.value = '';
+    }
+
+    function renderRecaptcha() {
+        if(!window.grecaptcha) {
+            console.error('reCAPTCHA not loaded');
+            return;
+        }
+
+        recaptchaWidgetId.value = window.grecaptcha.render(recaptchaContainer.value, {
+            sitekey: SITE_KEY,
+            size: 'normal',
+            callback: onRecaptchaSuccess,
+            'expired-callback': onRecaptchaExpired,
+        })
+    }
+
+    function resetRecaptcha() {
+        if(recaptchaWidgetId.value !== null) {
+            window.grecaptcha.reset(recaptchaWidgetId.value);
+            recaptchaToken.value = ''
         }
     }
+
+
+    onMounted(() => {
+
+        const interval = setInterval(() => {
+            if(window.grecaptcha && window.grecaptcha.render) {
+                renderRecaptcha();
+                clearInterval(interval);
+            }
+        }, 100)
+
+        onBeforeUnmount(() => {
+            clearInterval(interval);
+        })
+    })
 </script>
 
 <template>
-	<!-- contact -->
+    <!-- contact -->
 <h1 class="text-center my-4 pt-5" id="contact">Contact</h1>
 <div class="contact-section">
     <div class="row align-items-center mt-4">
@@ -65,7 +136,7 @@
                     <input type="text" v-model="name" class="form-control contact-form-control" placeholder="First Name M.I. Last Name">
                 </div>
                 <div class="mb-3">
-                    <input type="email"v-model="email" class="form-control contact-form-control" placeholder="Email">
+                    <input type="email" v-model="email" class="form-control contact-form-control" placeholder="Email">
                 </div>
                 <div class="mb-3">
                     <textarea v-model="message" class="form-control contact-form-control" rows="6" placeholder="Message"></textarea>
@@ -76,9 +147,14 @@
                         <a href="https://gitlab.com/cbabbage0991" id="gitlab"><i class="fab fa-gitlab"></i></a>
                         <a href="https://github.com/cbabbage0991" id="github"><i class="fab fa-github"></i></a>
                     </div>
-                    <button type="submit" class="submit-btn pl-5 pr-5":disabled="isLoading">Submit
-                        {{isLoading ? "Sending.." : "Submit"}}
+                    <button type="submit" class="submit-btn pl-5 pr-5" :disabled="isLoading">
+                        {{isLoading ? "Sending..." : "Submit"}}
                     </button>
+
+                    <!-- Recaptcha checkbox -->
+                    <div class="d-flex justify-content-end mt-2">
+                        <div ref="recaptchaContainer"></div>
+                    </div>
                 </div>
             </form>
             
